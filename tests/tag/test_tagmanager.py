@@ -151,6 +151,35 @@ class TestTagManagerWorkspace:
         )
         assert requests[1].url.params["skip"] == "1"
 
+    @pytest.mark.parametrize(
+        "response",
+        [{}, {"aggregates": {"count": 0}}, {"current": None}],
+    )
+    @pytest.mark.parametrize("include_timestamp", [False, True])
+    @pytest.mark.parametrize("include_aggregates", [False, True])
+    async def test__unwritten_tag__read_returns_none(
+        self,
+        workspace_api,
+        asynchronous,
+        response,
+        include_timestamp,
+        include_aggregates,
+    ):
+        manager, requests, responses = workspace_api
+        responses.append((200, response))
+
+        value = await _call(
+            asynchronous,
+            manager,
+            "read",
+            "tag",
+            include_timestamp=include_timestamp,
+            include_aggregates=include_aggregates,
+        )
+
+        assert value is None
+        assert requests[0].url.path == "/nitag/v2/tags/workspace-123/tag/values"
+
     @pytest.mark.parametrize("merge", [False, True])
     async def test__update_metadata_and_values__includes_workspace_per_tag(
         self, workspace_api, asynchronous, merge
@@ -211,6 +240,63 @@ class TestTagManagerWorkspace:
 
         assert json.loads(requests[0].content)["workspace"] == "workspace-123"
         assert requests[1].url.path == "/nitag/v2/selections/selection/tags"
+
+    @pytest.mark.parametrize(
+        "operation,http_method,suffix",
+        [
+            ("refresh", "GET", "tags-with-values"),
+            ("refresh_values", "GET", "values"),
+            ("read", "GET", "values"),
+            ("reset_aggregates", "POST", "reset-aggregates"),
+            ("delete_tags_from_server", "DELETE", "tags"),
+        ],
+    )
+    async def test__expired_selection__retries_operation_in_configured_workspace(
+        self, workspace_api, asynchronous, operation, http_method, suffix
+    ):
+        manager, requests, responses = workspace_api
+        tag = {"path": "tag1", "type": "INT"}
+        responses.extend([(200, {"id": "expired"}), (200, [tag])])
+        selection = await _call(asynchronous, manager, "open_selection", ["tag1"])
+        current = {"value": {"type": "INT", "value": "3"}}
+        if operation == "refresh":
+            result = {"tagsWithValues": [{"tag": tag, "current": current}]}
+        elif suffix == "values":
+            result = [{"path": "tag1", "current": current}]
+        else:
+            result = None
+        responses.extend(
+            [
+                (404, None),
+                (200, {"id": "replacement"}),
+                (200, result),
+                (200, None),
+            ]
+        )
+
+        try:
+            args = ["tag1"] if operation == "read" else []
+            value = await _call(asynchronous, selection, operation, *args)
+            if operation == "read":
+                assert value.value == 3
+            elif operation in ("refresh", "refresh_values"):
+                assert selection.read("tag1").value == 3
+            elif operation == "delete_tags_from_server":
+                assert not selection.metadata
+        finally:
+            await _call(asynchronous, selection, "close")
+
+        assert [(request.method, request.url.path) for request in requests[2:]] == [
+            (http_method, f"/nitag/v2/selections/expired/{suffix}"),
+            ("POST", "/nitag/v2/selections"),
+            (http_method, f"/nitag/v2/selections/replacement/{suffix}"),
+            ("DELETE", "/nitag/v2/selections/replacement"),
+        ]
+        for request in (requests[0], requests[3]):
+            assert json.loads(request.content) == {
+                "searchPaths": ["tag1"],
+                "workspace": "workspace-123",
+            }
 
     async def test__subscription__uses_selection_workspace(
         self, workspace_api, asynchronous

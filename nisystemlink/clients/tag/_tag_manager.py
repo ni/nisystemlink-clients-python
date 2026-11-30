@@ -124,7 +124,7 @@ class TagManager(tbase.ITagReader):
         path: str,
         data_type: tbase.DataType | None = None,
         *,
-        create: bool | None = None
+        create: bool | None = None,
     ) -> tbase.TagData:
         """Query the server for the metadata of a tag, optionally creating it if it doesn't already exist.
 
@@ -191,7 +191,7 @@ class TagManager(tbase.ITagReader):
         path: str,
         data_type: tbase.DataType | None = None,
         *,
-        create: bool | None = None
+        create: bool | None = None,
     ) -> tbase.TagData:
         """Asynchronously query the server for the metadata of a tag, optionally
         creating it if it doesn't already exist.
@@ -338,7 +338,7 @@ class TagManager(tbase.ITagReader):
         properties: Dict[str, str] | None = None,
         *,
         skip: int = 0,
-        take: int | None = None
+        take: int | None = None,
     ) -> tbase.TagQueryResultCollection:
         """Query the server for available tags matching the given criteria.
 
@@ -395,7 +395,7 @@ class TagManager(tbase.ITagReader):
         properties: Dict[str, str] | None = None,
         *,
         skip: int = 0,
-        take: int | None = None
+        take: int | None = None,
     ) -> tbase.AsyncTagQueryResultCollection:
         """Asynchronously query the server for available tags matching the given criteria.
 
@@ -682,7 +682,7 @@ class TagManager(tbase.ITagReader):
         self,
         *,
         buffer_size: int | None = None,
-        max_buffer_time: datetime.timedelta | None = None
+        max_buffer_time: datetime.timedelta | None = None,
     ) -> tbase.BufferedTagWriter:
         """Create a tag writer that buffers tag values until
         :meth:`~BufferedTagWriter.send_buffered_writes()` is called on the returned
@@ -755,7 +755,12 @@ class TagManager(tbase.ITagReader):
                 "/{path}/values", params={"path": path}
             )
             return self._handle_read(
-                path, response, http_response, include_timestamp, include_aggregates
+                path,
+                response,
+                http_response,
+                include_timestamp,
+                include_aggregates,
+                full_response=True,
             )
         elif include_timestamp:
             response2, http_response = self._tag_api.get(
@@ -802,7 +807,12 @@ class TagManager(tbase.ITagReader):
                 "/{path}/values", params={"path": path}
             )
             return self._handle_read(
-                path, response, http_response, include_timestamp, include_aggregates
+                path,
+                response,
+                http_response,
+                include_timestamp,
+                include_aggregates,
+                full_response=True,
             )
         elif include_timestamp:
             response2, http_response = await self._tag_api.as_async.get(
@@ -824,6 +834,8 @@ class TagManager(tbase.ITagReader):
         http_response: HttpResponse,
         include_timestamp: bool | None = False,
         include_aggregates: bool | None = False,
+        *,
+        full_response: bool = False,
     ) -> SerializedTagWithAggregates | None:
         if response is None:
             return None
@@ -831,7 +843,11 @@ class TagManager(tbase.ITagReader):
         agg: Dict[str, Any] = (
             (response.get("aggregates") or {}) if include_aggregates else {}
         )
-        current: Dict[str, Any] = response.get("current", response)
+        current = (
+            response.get("current")
+            if full_response
+            else response.get("current", response)
+        )
         if current is None:
             return None
 
