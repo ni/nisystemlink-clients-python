@@ -96,20 +96,20 @@ class FeedsClient(BaseClient):
     @retryable_multipart_request()
     @post(
         "feeds/{feedId}/packages",
-        args=[Path(name="feedId"), Part(), Query(name="shouldOverwrite")],
+        args=[Path(name="feedId"), Part(name="package"), Query(name="shouldOverwrite")],
     )
     def __upload_package(
         self,
         feed_id: str,
-        package: Part,
-        overwrite: Query = False,
+        package: BinaryIO,
+        overwrite: bool = False,
     ) -> models.Package:
         """Upload package to SystemLink feed.
 
         Args:
             feed_id (str): ID of the feed.
-            package (Part): Package file to be uploaded.
-            overwrite (Query): Set to True, to overwrite the package if it already exists.
+            package (BinaryIO): Package file to be uploaded.
+            overwrite (bool): Set to True, to overwrite the package if it already exists.
                 Defaults to False.
 
         Returns:
@@ -141,13 +141,12 @@ class FeedsClient(BaseClient):
             ApiException: if unable to communicate with the Feeds Service.
             OSError: if the file does not exist or cannot be opened.
         """
-        response = self.__upload_package(
-            feed_id=feed_id,
-            overwrite=overwrite,
-            package=open(package_file_path, "rb"),
-        )
-
-        return response
+        with open(package_file_path, "rb") as package:
+            return self.__upload_package(
+                feed_id=feed_id,
+                overwrite=overwrite,
+                package=package,
+            )
 
     def upload_package_content(
         self,
