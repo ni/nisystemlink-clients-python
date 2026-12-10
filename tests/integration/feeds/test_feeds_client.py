@@ -227,6 +227,38 @@ class TestFeedsClient:
         )
         assert upload_pacakge_rsp is not None
 
+    def test__upload_package_content__overwrite_existing_package__succeeds(
+        self,
+        client: FeedsClient,
+        create_feed: Callable,
+        create_feed_request: Callable,
+        get_feed_name: Callable,
+    ):
+        """Test overwriting an existing package in a feed."""
+        create_feed_request_body = create_feed_request(
+            feed_name=get_feed_name(),
+            description=FEED_DESCRIPTION,
+            platform=Platform.WINDOWS,
+        )
+        create_feed_resp = create_feed(create_feed_request_body)
+        assert create_feed_resp.id is not None
+
+        with open(PACKAGE_PATH, "rb") as package:
+            first_upload = client.upload_package_content(
+                package=package,
+                feed_id=create_feed_resp.id,
+                overwrite=False,
+            )
+        assert first_upload is not None
+
+        with open(PACKAGE_PATH, "rb") as package:
+            second_upload = client.upload_package_content(
+                package=package,
+                feed_id=create_feed_resp.id,
+                overwrite=True,
+            )
+        assert second_upload is not None
+
     def test__upload_package_content__invalid_feed_id_raises(
         self,
         client: FeedsClient,
